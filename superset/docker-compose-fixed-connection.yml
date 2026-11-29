@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: superset_db
+    environment:
+      POSTGRES_DB: superset
+      POSTGRES_USER: superset
+      POSTGRES_PASSWORD: superset
+    ports:
+      - "5433:5432"
+    volumes:
+      - superset_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U superset"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - superset_network
+
+  superset:
+    image: amancevice/superset:latest
+    container_name: superset
+    ports:
+      - "8088:8088"
+    environment:
+      SUPERSET_SECRET_KEY: "054208afcd4ec2e72c325031ba39fc835356ff6bfe672150b26a82837148a698"
+      SUPERSET_DB_HOST: "superset_db"
+      SUPERSET_DB_PORT: "5432"
+      SUPERSET_DB_USER: "superset"
+      SUPERSET_DB_PASSWORD: "superset"
+      SUPERSET_DB_NAME: "superset"
+      SQLALCHEMY_DATABASE_URI: "postgresql://superset:superset@superset_db:5432/superset"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./config/superset_config.py:/app/pythonpath/superset_config.py
+    networks:
+      - superset_network
+    command: >
+      sh -c "
+        echo 'Проверяем подключение к PostgreSQL с помощью Python...' &&
+        python -c \"
+        import psycopg2, time
+        for i in range(12):
+            try:
+                conn = psycopg2.connect(
+                    host='superset_db',
+                    port=5432,
+                    user='superset', 
+                    password='superset',
+                    database='superset'
+                )
+                conn.close()
+                print('Успешное подключение к PostgreSQL!')
+                break
+            except Exception as e:
+                print(f'Попытка {i+1}/12: Ошибка подключения - {e}')
+                if i < 11:
+                    time.sleep(5)
+                else:
+                    print('Не удалось подключиться к PostgreSQL после 12 попыток')
+                    exit(1)
+        \"
+        
+        echo 'Начинаем инициализацию Superset...' &&
+        superset db upgrade &&
+        superset fab create-admin --username admin --firstname Admin --lastname User --email admin@example.com --password admin &&
+        superset init &&
+        echo 'Superset успешно инициализирован!' &&
+        superset run -p 8088 --host 0.0.0.0
+      "
+
+networks:
+  superset_network:
+    driver: bridge
+
+volumes:
+  superset_db_data:

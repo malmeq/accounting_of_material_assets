@@ -1,0 +1,11 @@
+{
+    "python.analysis.extraPaths": [
+        "./backend",
+        "./frontend"
+    ],
+    "python.autoComplete.extraPaths": [
+        "./backend", 
+        "./frontend"
+    ],
+    "python-envs.defaultEnvManager": "ms-python.python:system"
+}
